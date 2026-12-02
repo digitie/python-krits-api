@@ -158,6 +158,8 @@ def test_traffic_path_preserves_wgs84_order_without_mutating_raw():
     payload = fixture("traffic-highway.json")
     path = [[127.01645974799, 37.5176283875577], [127.016366406254, 37.517439662834]]
     payload["features"][0]["properties"]["LINK_INFO"][0]["path"] = path
+    # 일부 링크에 선형이 없는 것은 희소 필드다(키 부재가 응답 전체일 때만 형식 변경).
+    payload["features"][-1]["properties"]["LINK_INFO"][-1].pop("path")
     result = parse_traffic(payload, Road("0010", "1", "경부", "highway"), "1")
     link = result[0].links[0]
     assert link.path == tuple(tuple(point) for point in path)

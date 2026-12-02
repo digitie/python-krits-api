@@ -98,6 +98,13 @@ asyncio.run(main())
 필수 필드·행 수·도로/방향 불일치와 잘못된 JSON은 `KritsSchemaError`, 제공자 처리 실패는
 `KritsProviderError`다. 정상 빈 FeatureCollection만 빈 `items`로 반환한다.
 
+형식 변경 감지: 선택 필드는 행마다 비어 있을 수 있어 `None`·빈 경로로 둔다. 그러나 소통 링크의 `path`,
+돌발의 `roadNo`·`roadDrcTy`·`occrrncLinkId`·`mssageCn`, CCTV의 `routeNo`·`roadNo`·`linkId`처럼 원천이
+키를 싣는 선택 필드가 한 응답의 **모든 행에서 사라지면** `KritsSchemaDriftError`(`KritsSchemaError` 하위)를 낸다.
+예외의 `endpoint`·`missing_fields`·`unexpected_keys`(처음 보는 키 최대 10개)로 바뀐 내용을 알 수 있고 값은 담지 않는다.
+일부 행에만 없는 키와 새로 추가된 키는 실패가 아니다. 필수 필드·DOM 선택자 누락은 기존처럼 `KritsSchemaError`다.
+사이트가 통째로 생략하는 예측 구간 집계값은 검사하지 않는다.
+
 페이지 이름은 `opendata`, `traffic`, `outbreak`, `cctv`, `detour`, `travel_time`, `nodelink`다.
 임의 URL은 받지 않는다. 기본 5 RPS/burst=1의 공통 버킷은 허용된 문서·스크립트·스타일·
 데이터와 각 redirect 전송에 적용한다. 여러 클라이언트에 같은 버킷을 주입할 수 있다.

@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, cast
 from urllib.parse import urlsplit
 
-from .exceptions import KritsSchemaError
+from .exceptions import KritsSchemaDriftError, KritsSchemaError
 from ._references import REFERENCE_PATHS
 from .models import CatalogChanges, Cctv, DataSnapshot, Detour, DetourRoad, DisasterZone, FileAttachment, ForecastLink, ForecastSection, NodeLinkRelease, ReferenceService, Road, RoadEvent, RoadType, TrafficLink, TrafficSection, TravelTime, Vms
 
@@ -22,6 +23,53 @@ def decode_json(text: str) -> object:
         return json.loads(text, parse_constant=reject_constant)
     except (ValueError, RecursionError):
         raise KritsSchemaError("응답 JSON 형식이 잘못됐습니다") from None
+
+
+_MAX_UNEXPECTED_KEYS = 10
+SourceFields = Mapping[str, tuple[str, ...]]
+
+# 선택 필드는 행마다 비어 있을 수 있지만 키 자체는 응답에 실린다(tests/fixtures 2026-10-24 실응답).
+# 키가 모든 행에서 사라지면 _optional_text/_path가 조용히 None·()을 만들므로 형식 변경으로 본다.
+_TRAFFIC_LINK_FIELDS: SourceFields = {"path": ("path",)}
+_EVENT_FIELDS: SourceFields = {
+    "road_number": ("roadNo",), "direction_type": ("roadDrcTy",),
+    "link_id": ("occrrncLinkId",), "message": ("mssageCn",),
+}
+_CCTV_FIELDS: SourceFields = {"route_number": ("routeNo",), "road_number": ("roadNo",), "link_id": ("linkId",)}
+# 예측 구간 집계(MAIN_/DETOUR_PASNG_SPED·TIME)는 사이트가 통째로 생략하므로 검사하지 않는다.
+# 아래 known 목록은 처음 보는 키 보고에서 빼는 2026-10-24 실응답 키다(검사 대상 아님).
+_TRAFFIC_KNOWN_KEYS = frozenset({
+    "AVG_PASNG_SPED", "BEGIN_DRC_NM", "BEGIN_NODE_ID", "BEGIN_NODE_NM", "CNF_APPLC_TY", "CNZN_ID",
+    "COUNT", "DRC_CODE", "DSTRCT_CODE", "END_DRC_NM", "END_NODE_ID", "END_NODE_NM", "FRWY_ID",
+    "GROUP_SEQ", "G_SCTN_NM", "LENGTH", "LINK_ID", "LINK_SEQ", "LMTT_SPED", "L_SCTN_NM",
+    "NLRD_GROUP_ID", "NLRD_ID", "PASNG_SPED", "ROAD_INSTT_CODE", "ROAD_RANK", "ROAD_USE",
+    "ROUTE_NM", "ROUTE_NO", "ROUTE_SEQ", "SCTN_LT", "SCTN_NM", "TIME", "info",
+})
+_EVENT_KNOWN_KEYS = frozenset({
+    "areaInfo", "cartrkCnrlMth", "cnt", "cnznId", "dataType", "edDt", "idx", "intrcpAt", "lcInfo",
+    "lcSe", "occrrncTm", "orginlId", "outbrkDetailInfo", "outbrkDetailTy", "outbrkDetailTyNm",
+    "outbrkId", "outbrkTy", "outbrkTyNm", "registDt", "roadGrad", "roadNm", "stEdNm",
+    "stdLinkInfo", "x", "y",
+})
+_CCTV_KNOWN_KEYS = frozenset({
+    "beginDrcNm", "cctvId", "detailDc", "distance", "drcNm", "endDrcNm", "eprssLv", "eprssLv2",
+    "errorAt", "favorite", "idx", "instlAdrs", "instlLcDc", "insttNm", "isMain", "ispFlg",
+    "manageGroupNm", "nextCctvId", "prevCctvId", "priorRank", "provdInfo", "roadDrcTy", "roadTy",
+    "sttusTy", "useFlg", "x", "y",
+})
+
+
+def check_schema_drift(rows: Sequence[Mapping[str, Any]], fields: SourceFields, *, endpoint: str,
+                       known_keys: Iterable[str] = ()) -> None:
+    """행이 1개 이상일 때 선언 필드의 키가 모든 행에서 없으면 KritsSchemaDriftError를 낸다."""
+    if not rows:
+        return
+    present = {str(key) for row in rows for key in row}
+    missing = {name: keys for name, keys in fields.items() if not any(key in present for key in keys)}
+    if not missing:
+        return
+    known = set(known_keys).union(*fields.values())
+    raise KritsSchemaDriftError(endpoint, missing, tuple(sorted(present - known))[:_MAX_UNEXPECTED_KEYS])
 
 
 def _object(value: object, name: str) -> dict[str, Any]:
@@ -120,6 +168,7 @@ def parse_traffic(value: object, road: Road, direction: str) -> tuple[TrafficSec
         ("FRWY_ID", "CNZN_ID", "SCTN_NM") if highway
         else ("NLRD_ID", "NLRD_GROUP_ID", "G_SCTN_NM")
     )
+    leaves_seen: list[dict[str, Any]] = []
     for row in _features(payload, "소통"):
         feature = _object(row, "구간")
         if feature.get("type") != "Feature":
@@ -135,6 +184,7 @@ def parse_traffic(value: object, road: Road, direction: str) -> tuple[TrafficSec
         links = []
         for item in leaves:
             link = _object(item, "LINK_INFO")
+            leaves_seen.append(link)
             if link.get(road_key) != road.road_id or link.get("DRC_CODE") != direction or link.get(section_key) != section_id:
                 raise KritsSchemaError("개별 링크의 도로/방향/구간이 일치하지 않습니다")
             if "PASNG_SPED" not in link:
@@ -146,6 +196,9 @@ def parse_traffic(value: object, road: Road, direction: str) -> tuple[TrafficSec
             raise KritsSchemaError("집계 LINK_ID 순서와 개별 링크가 일치하지 않습니다")
         result.append(TrafficSection(section_id, _text(info.get(name_key), name_key), direction,
                                      _number(info.get("LENGTH"), "LENGTH"), tuple(links), dict(info)))
+    # 지도 선형(path)은 링크마다 빠질 수 있지만, 응답 전체에서 키가 사라지면 형식 변경이다.
+    check_schema_drift(leaves_seen, _TRAFFIC_LINK_FIELDS, endpoint="/map/getLinks LINK_INFO",
+                       known_keys=_TRAFFIC_KNOWN_KEYS)
     return tuple(result)
 
 
@@ -156,6 +209,7 @@ def parse_events(value: object, road_type: RoadType | None = None) -> tuple[Road
     for group, kind in (("HIGHWAY", "highway"), ("NATIONAL", "national")):
         if road_type is not None and kind != road_type:
             continue
+        infos: list[dict[str, Any]] = []
         for row in _features(payload.get(group), group):
             feature = _object(row, "돌발 Feature")
             if feature.get("type") != "Feature":
@@ -165,6 +219,7 @@ def parse_events(value: object, road_type: RoadType | None = None) -> tuple[Road
             if not isinstance(encoded, str):
                 raise KritsSchemaError("돌발 INFO는 JSON 문자열이어야 합니다")
             info = _object(decode_json(encoded), "돌발 INFO")
+            infos.append(info)
             event_id = _text(info.get("outbrkId"), "outbrkId")
             if feature.get("id") != event_id or info.get("dataType") != ("H" if kind == "highway" else "N"):
                 raise KritsSchemaError("돌발 Feature ID 또는 도로 종류가 일치하지 않습니다")
@@ -176,6 +231,8 @@ def parse_events(value: object, road_type: RoadType | None = None) -> tuple[Road
                 _optional_text(info.get("occrrncLinkId"), "occrrncLinkId"),
                 _optional_text(info.get("mssageCn"), "mssageCn"), dict(info),
             ))
+        check_schema_drift(infos, _EVENT_FIELDS, endpoint=f"/map/outbreak {group} INFO",
+                           known_keys=_EVENT_KNOWN_KEYS)
     return tuple(result)
 
 
@@ -253,8 +310,9 @@ def _data(value: object) -> dict[str, Any]:
 def parse_cctvs(value: object) -> tuple[Cctv, ...]:
     """CCTV 검색은 envelope 없는 배열이다. 빈 배열과 형식 오류를 구분한다."""
     result = []
-    for row in _list(value, "CCTV"):
-        item = _object(row, "CCTV 항목")
+    rows = [_object(row, "CCTV 항목") for row in _list(value, "CCTV")]
+    check_schema_drift(rows, _CCTV_FIELDS, endpoint="/map/getCctvSearch", known_keys=_CCTV_KNOWN_KEYS)
+    for item in rows:
         result.append(Cctv(_text(item.get("cctvId"), "cctvId"), _text(item.get("instlLcDc"), "instlLcDc"),
                            _optional_text(item.get("routeNo"), "routeNo"),
                            _optional_text(item.get("roadNo"), "roadNo"),

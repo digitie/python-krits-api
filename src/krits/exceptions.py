@@ -25,6 +25,25 @@ class KritsSchemaError(KritsError):
     """공개 화면이나 응답 구조가 기대한 계약과 다름."""
 
 
+class KritsSchemaDriftError(KritsSchemaError):
+    """원천 형식 변경: 모델 필드가 읽는 키가 응답(또는 DOM 목록)의 모든 행에서 사라짐.
+
+    `endpoint`, `missing_fields`(모델 필드 → 원천 키), `unexpected_keys`(처음 보는 키 일부)를 싣는다.
+    값은 담지 않는다. 일부 행에만 없는 키는 희소 필드로 보고 실패시키지 않는다.
+    """
+
+    def __init__(self, endpoint: str, missing_fields: dict[str, tuple[str, ...]],
+                 unexpected_keys: tuple[str, ...] = ()) -> None:
+        missing = "; ".join(f"{name}({'|'.join(keys)})" for name, keys in missing_fields.items())
+        message = f"{endpoint}: 원천 응답에서 필드가 사라졌습니다 — {missing}"
+        if unexpected_keys:
+            message += f" / 처음 보는 키: {', '.join(unexpected_keys)}"
+        super().__init__(message)
+        self.endpoint = endpoint
+        self.missing_fields = missing_fields
+        self.unexpected_keys = unexpected_keys
+
+
 class KritsProviderError(KritsError):
     """공개 웹 응답이 명시적으로 제공자 처리 실패를 보고함."""
 

@@ -7,8 +7,10 @@
 - `traffic-national.json`: 도로 ID `0001`, 방향 `3`의 첫 1구간·21링크.
 - `events.json`: HIGHWAY/NATIONAL 각각 첫 2개 돌발. DISASTER는 조사 시 빈 분기다.
 
-소통 fixture는 `EVENT`/`CCTVP` 분기와 렌더링용 geometry/path, 국도 leaf의 중복 info 객체를
-제거했다. 원문 필드·숫자 타입·INFO 집계값·문자열 코드·순서는 보존했다.
+소통 fixture는 `EVENT`/`CCTVP` 분기와 렌더링용 geometry, 국도 leaf의 중복 info 객체를
+제거했다. 링크 선형 `path`는 처음에 제거했다가 형식 변경 감지 시험을 위해 2026-12-02 같은 도로·방향을
+실제 Chromium으로 다시 조회해 같은 `LINK_ID`의 원문 좌표로 채웠다(조회 시 모든 링크에 `path` 키가 있었다:
+고속도로 0010/1 361링크, 국도 0001/3 1,186링크). 원문 필드·숫자 타입·INFO 집계값·문자열 코드·순서는 보존했다.
 행을 선별했으므로 `totalFeatures`는 선별한 행 수로 조정했다.
 돌발 `properties.INFO`는 원래 JSON 문자열 그대로다. 세션·쿠키·키는 포함하지 않는다.
 현재 실제 값과 일치한다는 테스트가 아니라 응답 구조와 의미 보존 회귀에 사용한다.
