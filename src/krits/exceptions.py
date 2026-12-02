@@ -33,8 +33,9 @@ class KritsSchemaDriftError(KritsSchemaError):
     """
 
     def __init__(self, endpoint: str, missing_fields: dict[str, tuple[str, ...]],
-                 unexpected_keys: tuple[str, ...] = ()) -> None:
-        missing = "; ".join(f"{name}({'|'.join(keys)})" for name, keys in missing_fields.items())
+                 unexpected_keys: tuple[str, ...] = (), *, unverified_fields: tuple[str, ...] = ()) -> None:
+        missing = "; ".join(f"{name}({'|'.join(keys)})" + ("[미검증]" if name in unverified_fields else "")
+                            for name, keys in missing_fields.items())
         message = f"{endpoint}: 원천 응답에서 필드가 사라졌습니다 — {missing}"
         if unexpected_keys:
             message += f" / 처음 보는 키: {', '.join(unexpected_keys)}"
@@ -42,6 +43,12 @@ class KritsSchemaDriftError(KritsSchemaError):
         self.endpoint = endpoint
         self.missing_fields = missing_fields
         self.unexpected_keys = unexpected_keys
+        #: 실제 조회로 충분히 확인하지 못한 필드(표가 틀렸을 수 있음). 이것만 사라지면 경고다.
+        self.unverified_fields = unverified_fields
+
+
+class KritsSchemaDriftWarning(UserWarning):
+    """`schema_drift="warn"`이거나 미검증 필드만 사라졌을 때 형식 변경을 알리는 경고."""
 
 
 class KritsProviderError(KritsError):

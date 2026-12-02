@@ -98,12 +98,17 @@ asyncio.run(main())
 필수 필드·행 수·도로/방향 불일치와 잘못된 JSON은 `KritsSchemaError`, 제공자 처리 실패는
 `KritsProviderError`다. 정상 빈 FeatureCollection만 빈 `items`로 반환한다.
 
-형식 변경 감지: 선택 필드는 행마다 비어 있을 수 있어 `None`·빈 경로로 둔다. 그러나 소통 링크의 `path`,
-돌발의 `roadNo`·`roadDrcTy`·`occrrncLinkId`·`mssageCn`, CCTV의 `routeNo`·`roadNo`·`linkId`처럼 원천이
-키를 싣는 선택 필드가 한 응답의 **모든 행에서 사라지면** `KritsSchemaDriftError`(`KritsSchemaError` 하위)를 낸다.
-예외의 `endpoint`·`missing_fields`·`unexpected_keys`(처음 보는 키 최대 10개)로 바뀐 내용을 알 수 있고 값은 담지 않는다.
-일부 행에만 없는 키와 새로 추가된 키는 실패가 아니다. 필수 필드·DOM 선택자 누락은 기존처럼 `KritsSchemaError`다.
-사이트가 통째로 생략하는 예측 구간 집계값은 검사하지 않는다.
+형식 변경 감지: 선택 필드는 행마다 비어 있을 수 있어 `None`·빈 경로로 둔다. 그러나 원천이 키를 싣는 선택 필드가
+한 응답의 **모든 행에서 사라지면** 형식 변경으로 본다. 일부 행에만 없는 키와 새로 추가된 키는 실패가 아니다.
+형식 변경을 찾으면 항상 `krits` logger에 WARNING(키 이름만)을 남긴다.
+
+- 검증된 필드(소통 링크 `path` — 2026-12-02 실조회 1,547링크 전부 키 보유)가 사라지면 `KritsSchemaDriftError`
+  (`KritsSchemaError` 하위; `endpoint`·`missing_fields`·`unexpected_keys`(최대 10개)·`unverified_fields`, 값 없음).
+- 미검증 필드(돌발 `roadNo`·`roadDrcTy`·`occrrncLinkId`·`mssageCn`, CCTV `routeNo`·`roadNo`·`linkId` — 근거가
+  fixture 각 2행)만 사라지면 모드와 무관하게 `KritsSchemaDriftWarning` 경고만 낸다(메시지에 `[미검증]`).
+- `KritsClient(schema_drift="warn")`으로 예외를 경고로 낮출 수 있다(기본 `"raise"`).
+- 필수 필드·DOM 선택자 누락은 기존처럼 `KritsSchemaError`다. 사이트가 통째로 생략하는 예측 구간 집계값은 검사하지 않는다.
+  미검증 → 검증 승격 절차는 `krits/_drift.py` 문서에 있다.
 
 페이지 이름은 `opendata`, `traffic`, `outbreak`, `cctv`, `detour`, `travel_time`, `nodelink`다.
 임의 URL은 받지 않는다. 기본 5 RPS/burst=1의 공통 버킷은 허용된 문서·스크립트·스타일·

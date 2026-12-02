@@ -23,6 +23,7 @@ from .exceptions import (
     KritsAccessError, KritsClosedError, KritsNetworkError, KritsProviderError, KritsRateLimitError, KritsSchemaError,
 )
 from .models import Cctv, DataSnapshot, Detour, DetourRoad, DisasterZone, FileAttachment, ForecastLink, ForecastSection, NodeLinkRelease, OpenDataService, PageSnapshot, ReferenceService, Road, RoadEvent, RoadType, StoredFile, TrafficSection, TravelTime, Vms
+from ._drift import SchemaDriftMode, validate_schema_drift_mode
 from .parse import (decode_json, parse_cctvs, parse_detour_roads, parse_detours, parse_events,
                     parse_vms, parse_disaster_zones,
                     parse_forecast_roads, parse_forecast_sections, parse_forecast_links, parse_reference_files,
@@ -411,7 +412,9 @@ class KritsClient:
         executable_path: str | None = None,
         cache_ttl: float = 15.0,
         cache_max_entries: int = 32,
+        schema_drift: SchemaDriftMode = "raise",
     ) -> None:
+        self.schema_drift = validate_schema_drift_mode(schema_drift)
         self._query_cache = RequestCache(cache_ttl, cache_max_entries)
         self._file_tasks: set[asyncio.Task[StoredFile]] = set()
         self._closing = False
@@ -524,7 +527,7 @@ class KritsClient:
             await target.evaluate("(element, direction) => window.jQuery(element).data('drct', Number(direction))", selected)
             payload = await _action_json(page, "/map/getLinks", target.locator("button.open").click,
                                          {"roadId": road_id, "drct": int(selected), "type": "0" if road_type == "highway" else "1"})
-            return DataSnapshot(parse_traffic(payload, road, selected), BASE_URL + _PATHS["traffic"],
+            return DataSnapshot(parse_traffic(payload, road, selected, schema_drift=self.schema_drift), BASE_URL + _PATHS["traffic"],
                                 datetime.now(timezone.utc), {"road_type": road_type, "road_id": road_id, "direction": selected})
 
     @_cached_query
@@ -539,7 +542,7 @@ class KritsClient:
                 page, "/map/getMarkers", lambda: _open_page(page, "outbreak"),
                 {"type": "", "id": None, "drct": None, "keyword": ""},
             )
-            return DataSnapshot(parse_events(payload, road_type), BASE_URL + _PATHS["outbreak"],
+            return DataSnapshot(parse_events(payload, road_type, schema_drift=self.schema_drift), BASE_URL + _PATHS["outbreak"],
                                 datetime.now(timezone.utc), {"road_type": road_type or "all", "excluded": "DISASTER"})
 
     @_cached_query
@@ -575,7 +578,7 @@ class KritsClient:
             await page.locator("#inp_search").fill(keyword)
             payload = await _action_json(page, "/map/getCctvSearch", page.locator("#btn_search").click,
                                          {"searchKeyword": keyword}, flat_request=True)
-            return DataSnapshot(parse_cctvs(payload), BASE_URL + _PATHS["cctv"],
+            return DataSnapshot(parse_cctvs(payload, schema_drift=self.schema_drift), BASE_URL + _PATHS["cctv"],
                                 datetime.now(timezone.utc), {"keyword": keyword, "content": "metadata"})
 
     @_cached_query
