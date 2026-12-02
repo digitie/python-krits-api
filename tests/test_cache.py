@@ -114,7 +114,7 @@ async def test_client_cache_normalizes_defaults_preserves_time_and_isolates_raw(
     raw={'id':'001'}
     value=DataSnapshot((raw,),'https://www.its.go.kr/map/outbreak',datetime.now(timezone.utc),{})
     fetch=AsyncMock(return_value=value)
-    monkeypatch.setattr('krits.client.parse_events',lambda *_args:value.items)
+    monkeypatch.setattr('krits.client.parse_events',lambda *_args, **_kwargs:value.items)
     monkeypatch.setattr('krits.client._action_json',fetch)
     browser.page.goto=AsyncMock()
     async with KritsClient() as c:
@@ -142,7 +142,7 @@ async def test_cached_client_cannot_cross_loops(browser):
 async def test_cached_success_never_hides_late_first_party_denial(browser,monkeypatch):
     fetch=AsyncMock(return_value={})
     monkeypatch.setattr('krits.client._action_json',fetch)
-    monkeypatch.setattr('krits.client.parse_events',lambda *_args:())
+    monkeypatch.setattr('krits.client.parse_events',lambda *_args, **_kwargs:())
     async with KritsClient() as c:
         await c.get_events()
         observe=browser.page.on.call_args.args[1]
