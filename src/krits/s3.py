@@ -130,7 +130,7 @@ class S3Store:
                  transport: httpx.AsyncBaseTransport | None = None) -> None:
         if not isinstance(config, S3Config):
             raise ValueError("S3Config가 필요합니다")
-        if isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0:
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout은 유한한 양수여야 합니다")
         self._config = config; self.timeout = timeout; self.rate_limiter = rate_limiter or AsyncTokenBucket(max_rps, capacity=1)
         self._transport = transport; self._client: httpx.AsyncClient | None = None

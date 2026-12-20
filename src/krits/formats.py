@@ -12,6 +12,7 @@ from pathlib import Path, PurePosixPath
 import re
 import stat
 import struct
+import threading
 from typing import BinaryIO, cast
 from xml.etree.ElementTree import Element, ParseError
 import zipfile
@@ -157,16 +158,28 @@ def _inspect_zip(stored: StoredFile, limits: FileLimits) -> FileInspection:
                           True, tuple(members), tuple(metadata))
 
 
+_CSV_LIMIT_LOCK = threading.Lock()
+
+
 def _csv_table(source: BinaryIO, encoding: str, limits: FileLimits, member: str | None) -> TableData:
     canonical = codecs.lookup(encoding).name
     rows: list[tuple[str | None, ...]] = []
-    with io.TextIOWrapper(source, encoding=canonical, errors="strict", newline="") as text:
-        for row in csv.reader(text, strict=True):
-            if len(rows) >= limits.max_rows or len(row) > limits.max_columns:
-                raise _fail("CSV 행/열 상한을 넘었습니다")
-            if any(len(value) > limits.max_field_chars for value in row):
-                raise _fail("CSV 셀 길이 상한을 넘었습니다")
-            rows.append(tuple(row))
+    with _CSV_LIMIT_LOCK:
+        previous_limit = csv.field_size_limit()
+        raised = limits.max_field_chars >= previous_limit
+        if raised:
+            csv.field_size_limit(limits.max_field_chars + 1)
+        try:
+            with io.TextIOWrapper(source, encoding=canonical, errors="strict", newline="") as text:
+                for row in csv.reader(text, strict=True):
+                    if len(rows) >= limits.max_rows or len(row) > limits.max_columns:
+                        raise _fail("CSV 행/열 상한을 넘었습니다")
+                    if any(len(value) > limits.max_field_chars for value in row):
+                        raise _fail("CSV 셀 길이 상한을 넘었습니다")
+                    rows.append(tuple(row))
+        finally:
+            if raised:
+                csv.field_size_limit(previous_limit)
     return TableData(tuple(rows), tuple(range(1, len(rows) + 1)), canonical, member)
 
 

@@ -17,11 +17,12 @@ class AsyncTokenBucket:
     """
 
     def __init__(self, max_rps: float = 5.0, capacity: float | None = None) -> None:
-        if isinstance(max_rps, bool) or not math.isfinite(max_rps) or max_rps <= 0:
+        if isinstance(max_rps, bool) or not isinstance(max_rps, (int, float)) or not math.isfinite(max_rps) or max_rps <= 0:
             raise ValueError("max_rps must be a finite number greater than 0")
         resolved_capacity = max(1.0, max_rps) if capacity is None else capacity
         if (
             isinstance(resolved_capacity, bool)
+            or not isinstance(resolved_capacity, (int, float))
             or not math.isfinite(resolved_capacity)
             or resolved_capacity < 1
         ):
