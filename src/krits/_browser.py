@@ -76,7 +76,7 @@ class BrowserSession:
         browser_context: BrowserContext | None,
         executable_path: str | None,
     ) -> None:
-        if isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0:
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout은 유한한 양수여야 합니다")
         if browser_context is not None and executable_path is not None:
             raise ValueError("browser_context와 executable_path는 함께 지정할 수 없습니다")

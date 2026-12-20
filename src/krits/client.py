@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Hashable
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 from functools import wraps
@@ -97,7 +97,7 @@ def _cached_query(function: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[
             return await function(*args, **kwargs)
         try:
             async with asyncio.timeout(owner._browser.timeout):
-                return await owner._query_cache.get(key, lambda: function(*args, **kwargs))
+                return await owner._query_cache.get(cast(Hashable, key), lambda: function(*args, **kwargs))
         except TimeoutError:
             owner._browser._raise_denial()
             raise KritsNetworkError("공개 조회 시간 제한을 초과했습니다") from None

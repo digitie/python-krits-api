@@ -46,7 +46,7 @@ class RequestCache:
     """한 클라이언트의 완료 결과 LRU와 동일 진행 요청. 실패는 저장하지 않는다."""
 
     def __init__(self, ttl: float, max_entries: int) -> None:
-        if isinstance(ttl, bool) or not math.isfinite(ttl) or ttl < 0:
+        if isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or not math.isfinite(ttl) or ttl < 0:
             raise ValueError("cache_ttl은 유한한 0 이상 초여야 합니다")
         if type(max_entries) is not int or max_entries < 1:
             raise ValueError("cache_max_entries는 양의 정수여야 합니다")
