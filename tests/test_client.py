@@ -146,7 +146,8 @@ async def test_timeout_is_bounded_and_cleans_resources(browser):
         await asyncio.Event().wait()
 
     browser.page.goto.side_effect = stalled
-    async with KritsClient(timeout=0.01) as client:
+    # Windows의 Python 3.12는 시계가 15.6ms 단위라 그보다 짧은 제한은 페이지를 열기 전에 끝난다.
+    async with KritsClient(timeout=0.2) as client:
         with pytest.raises(KritsNetworkError):
             await client.get_page_snapshot()
     browser.page.close.assert_awaited_once()

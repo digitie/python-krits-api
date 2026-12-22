@@ -22,13 +22,13 @@ ITS 국가교통정보센터의 공개 웹 교통정보와 파일, 표준노드�
 | `docs/tasks.md`, `docs/tasks-done.md` | 의존 순서와 완료 기준 |
 | `docs/validation/` | 두 리뷰와 live/CI 증빙 |
 
-네트워크 호출은 native async 전용이다. Python 3.11 이상과 Playwright Chromium을 사용한다.
+네트워크 호출은 native async 전용이다. Python 3.12 이상과 Playwright Chromium을 사용한다.
 LICENSE는 기존 GPL-3.0을 유지하며 참조 출처는 [구조 문서](docs/architecture/architecture.md)와
 `NOTICE`에 기록한다.
 
 ## 설치와 현재 제공 기능
 
-Python3.11 이상에서 저장소 버전을 설치한다. PyPI에는 게시하지 않았다.
+Python3.12 이상에서 저장소 버전을 설치한다. PyPI에는 게시하지 않았다.
 
 ```bash
 python -m pip install "git+https://github.com/digitie/python-krits-api.git@main"
